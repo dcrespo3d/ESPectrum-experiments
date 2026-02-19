@@ -103,6 +103,43 @@ void VGA::allocateLineBuffers(void **frameBuffer) {
 	void *vSyncBuffer = DMABufferDescriptor::allocateBuffer(inactiveSamples + vidmodes[mode][vmodeproperties::hRes], true);
 	void *blankBuffer = DMABufferDescriptor::allocateBuffer(inactiveSamples + vidmodes[mode][vmodeproperties::hRes], true);	
 
+#ifdef CSYNC_HACK
+	// CSYNC_HACK: Compute csync = hsync XNOR vsync for each combination
+	// Lambda to compute csync byte given hsync and vsync states
+	auto computeCsync = [&](bool hActive, bool vActive) -> unsigned char {
+		bool hPin = (hActive ? hsyncBit : hsyncBitI) & 0x40;
+		bool vPin = (vActive ? vsyncBit : vsyncBitI) & 0x80;
+		bool csync = (hPin && vPin) || (!hPin && !vPin);  // XNOR
+		return (csync ? 0x40 : 0x00) | 0x80;  // csync on bit6, constant HIGH on bit7
+	};
+	
+	unsigned char csync_HI_VI = computeCsync(false, false);  // hsync inactive, vsync inactive
+	unsigned char csync_HA_VI = computeCsync(true, false);   // hsync active, vsync inactive
+	unsigned char csync_HI_VA = computeCsync(false, true);   // hsync inactive, vsync active
+	unsigned char csync_HA_VA = computeCsync(true, true);    // hsync active, vsync active
+
+	for (int i = 0; i < inactiveSamples; i++) {
+		if (i >= (vidmodes[mode][vmodeproperties::hFront] - CenterH) && i < (vidmodes[mode][vmodeproperties::hFront] - CenterH + vidmodes[mode][vmodeproperties::hSync])) {
+			((unsigned char *)inactiveBuffer)[i ^ 2] = csync_HA_VI;
+		} else {
+			((unsigned char *)inactiveBuffer)[i ^ 2] = csync_HI_VI;
+		}
+	}
+
+	for (int i = 0; i < inactiveSamples; i++) {
+		if (i >= (vidmodes[mode][vmodeproperties::hFront] - CenterH) && i < (vidmodes[mode][vmodeproperties::hFront] - CenterH + vidmodes[mode][vmodeproperties::hSync])) {
+			((unsigned char *)vSyncBuffer)[i ^ 2] = csync_HA_VA;
+			((unsigned char *)blankBuffer)[i ^ 2] = csync_HA_VI;			
+		} else {
+			((unsigned char *)vSyncBuffer)[i ^ 2] = csync_HI_VA;
+			((unsigned char *)blankBuffer)[i ^ 2] = csync_HI_VI;			
+		}
+	}
+	for (int i = inactiveSamples; i < (inactiveSamples + vidmodes[mode][vmodeproperties::hRes]); i++)	{
+		((unsigned char *)vSyncBuffer)[i ^ 2] = csync_HI_VA;
+		((unsigned char *)blankBuffer)[i ^ 2] = csync_HI_VI;		
+	}
+#else
 	for (int i = 0; i < inactiveSamples; i++) {
 		if (i >= (vidmodes[mode][vmodeproperties::hFront] - CenterH) && i < (vidmodes[mode][vmodeproperties::hFront] - CenterH + vidmodes[mode][vmodeproperties::hSync])) {
 			((unsigned char *)inactiveBuffer)[i ^ 2] = hsyncBit | vsyncBitI;
@@ -124,6 +161,7 @@ void VGA::allocateLineBuffers(void **frameBuffer) {
 		((unsigned char *)vSyncBuffer)[i ^ 2] = hsyncBitI | vsyncBit;
 		((unsigned char *)blankBuffer)[i ^ 2] = hsyncBitI | vsyncBitI;		
 	}
+#endif
 
 	// Allocate descriptors for all scanlines and populate .next value
 	dmaBufferDescriptors = DMABufferDescriptor::allocateDescriptors(dmaBufferDescCount);

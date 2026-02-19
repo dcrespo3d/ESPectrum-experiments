@@ -13,6 +13,13 @@
 
 #include "../I2S/I2S.h"
 
+// CSYNC_HACK: Outputs composite sync (hsync XNOR vsync) on hsync pin,
+// and constant logic 1 on vsync pin. This allows using both:
+// - Cables with XNOR gate (hsync XNOR vsync -> csync)
+// - Cables without gate (hsync -> csync directly)
+// Uncomment to enable:
+#define CSYNC_HACK
+
 enum vmodeproperties {
 	hFront,	hSync, hBack, hRes,	vFront,	vSync, vBack, vRes,	vDiv, hSyncPolarity, vSyncPolarity,	r1sdm0,	r1sdm1,	r1sdm2,	r1odiv,	r0sdm2,	r0odiv
 };
