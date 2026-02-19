@@ -42,7 +42,7 @@ This makes both cable types work:
 
 The hack is implemented in three files:
 
-### 1. hardpins.h
+### 1. VGA.h
 Contains the `CSYNC_HACK` preprocessor define.
 
 ### 2. VGA6Bit.h
